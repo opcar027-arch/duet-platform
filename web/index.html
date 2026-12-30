@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>DUET — Professional Video Conferencing</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%2310181f'/%3E%3Cg transform='rotate(23 54 54)'%3E%3Crect x='32' y='28' width='20' height='52' rx='10' fill='%2381efcc'/%3E%3Crect x='57' y='28' width='20' height='52' rx='10' fill='%23afadff'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- AUTH / ONBOARDING OVERLAY -->
+  <div id="authScreen" class="auth-backdrop" hidden>
+    <div class="auth-card">
+      <div class="brand-row">
+        <span class="duet-logo" aria-hidden="true"></span>
+        <div>
+          <div class="brand-title">DUET</div>
+          <div class="brand-sub">Workplace Video Conferencing</div>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tabLogin" class="tab-btn active" role="tab">Sign In</button>
+        <button id="tabRegister" class="tab-btn" role="tab">Create Account</button>
+        <button id="tabGuest" class="tab-btn" role="tab">Quick Guest</button>
+      </div>
+
+      <form id="authForm" class="stack-gap">
+        <div id="authNameWrap" hidden>
+          <label for="authName">Full Name</label>
+          <input id="authName" type="text" placeholder="Alex Rivera" maxlength="48" autocomplete="name">
+        </div>
+        <div id="authEmailWrap">
+          <label for="authEmail">Work Email</label>
+          <input id="authEmail" type="email" placeholder="alex@company.com" autocomplete="email">
+        </div>
+        <div id="authPassWrap">
+          <label for="authPass">Password</label>
+          <input id="authPass" type="password" placeholder="At least 6 characters" autocomplete="current-password">
+        </div>
+        <div id="authServerWrap">
+          <label for="authServerUrl">DUET Server URL</label>
+          <input id="authServerUrl" type="url" placeholder="http://127.0.0.1:8443">
+        </div>
+        <div id="authErr" class="form-error" role="alert"></div>
+        <button id="authSubmit" class="btn primary full" type="submit">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE SHELL -->
+  <div id="appShell" class="app-shell">
+    <!-- LEFT NAVIGATION RAIL (Desktop/Tablet) -->
+    <aside class="nav-rail" aria-label="Primary Navigation">
+      <div class="rail-brand">
+        <span class="duet-logo" aria-hidden="true"></span>
+        <span class="brand-word">DUET</span>
+        <span class="version-pill">PRO</span>
+      </div>
+
+      <nav class="rail-links">
+        <button class="nav-item active" data-nav="home"><span class="ico">⌂</span><span>Home</span></button>
+        <button class="nav-item" data-nav="meetings"><span class="ico">▣</span><span>Meetings</span></button>
+        <button class="nav-item" data-nav="calendar"><span class="ico">◷</span><span>Calendar</span></button>
+        <button class="nav-item" data-nav="chat"><span class="ico">◫</span><span>Team Chat</span><span id="chatUnreadBadge" class="badge" hidden>0</span></button>
+        <button class="nav-item" data-nav="contacts"><span class="ico">◎</span><span>Contacts</span></button>
+        <button class="nav-item" data-nav="recordings"><span class="ico">⏺</span><span>Recordings</span></button>
+        <button class="nav-item" data-nav="settings"><span class="ico">⚙</span><span>Settings</span></button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="profile-chip" id="railProfileBtn">
+          <div class="avatar sm" id="railAvatar">D</div>
+          <div class="profile-meta">
+            <div class="profile-name" id="railName">Guest</div>
+            <div class="profile-status"><span class="status-dot available" id="railStatusDot"></span><span id="railStatusText">Available</span></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CONTENT AREA -->
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">
+            <span class="duet-logo sm" aria-hidden="true"></span>
+            <span>DUET</span>
+          </div>
+          <h1 id="pageTitle" class="page-title">Home</h1>
+        </div>
+        <div class="topbar-right">
+          <div id="connPill" class="conn-pill" title="Backend connection status">
+            <span class="dot"></span>
+            <span id="connText">Connecting…</span>
+          </div>
+          <button id="themeToggleBtn" class="icon-btn" title="Toggle Dark/Light Theme" aria-label="Toggle Theme">◐</button>
+          <button id="topJoinQuickBtn" class="btn primary sm">Join</button>
+        </div>
+      </header>
+
+      <main class="content-scroll">
+        <!-- VIEW: HOME -->
+        <section id="view-home" class="view active">
+          <div class="dashboard-grid">
+            <div class="dash-main">
+              <div class="action-cards">
+                <button id="actNewMeeting" class="action-tile orange">
+                  <span class="tile-ico">📹</span>
+                  <strong>New Meeting</strong>
+                  <small>Start instant SFU video call</small>
+                </button>
+                <button id="actJoinMeeting" class="action-tile blue">
+                  <span class="tile-ico">↗</span>
+                  <strong>Join Meeting</strong>
+                  <small>DUET ID, Zoom or Jitsi</small>
+                </button>
+                <button id="actScheduleMeeting" class="action-tile purple">
+                  <span class="tile-ico">▦</span>
+                  <strong>Schedule</strong>
+                  <small>Calendar &amp; waiting room</small>
+                </button>
+                <button id="actShareScreen" class="action-tile teal">
+                  <span class="tile-ico">🖥</span>
+                  <strong>Share Screen</strong>
+                  <small>Start &amp; present immediately</small>
+                </button>
+              </div>
+
+              <div class="card pmi-card">
+                <div class="card-head">
+                  <div>
+                    <span class="eyebrow">PERSONAL MEETING ID</span>
+                    <div class="pmi-number" id="homePmiNumber">--- --- ----</div>
+                  </div>
+                  <div class="row-actions">
+                    <button id="copyPmiBtn" class="btn sm">Copy Invite</button>
+                    <button id="startPmiBtn" class="btn primary sm">Start PMI</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>Upcoming Meetings</h2>
+                  <button class="btn ghost sm" data-goto="meetings">View all</button>
+                </div>
+                <div id="homeUpcomingList" class="list-stack"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>Recent Meetings</h2>
+                  <button class="btn ghost sm" data-goto="meetings">History</button>
+                </div>
+                <div id="homeRecentList" class="list-stack"></div>
+              </div>
+            </div>
+
+            <div class="dash-side">
+              <div class="card clock-card">
+                <div class="live-clock" id="liveClock">--:--</div>
+                <div class="live-date" id="liveDate">---</div>
+              </div>
+
+              <div class="card profile-summary">
+                <div class="row-center">
+                  <div class="avatar lg" id="homeAvatar">D</div>
+                  <div>
+                    <h3 id="homeUserName">Guest</h3>
+                    <div class="muted" id="homeUserEmail">Not signed in</div>
+                    <select id="homeStatusSelect" class="status-select" aria-label="Availability status">
+                      <option value="available">● Available</option>
+                      <option value="in_meeting">● In a meeting</option>
+                      <option value="dnd">● Do not disturb</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row-actions mt-12">
+                  <button id="openAccountBtn" class="btn sm full">Account &amp; Profile</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <span class="eyebrow">INTEROPERABILITY &amp; LEGACY</span>
+                <h3>External &amp; Direct 1:1</h3>
+                <p class="muted">Join Zoom Web App, create a Jitsi room, or connect offline 1-to-1 via Duet invite codes.</p>
+                <div class="stack-gap mt-12">
+                  <button id="quickDirect1to1Btn" class="btn sm full">⇄ Direct 1-to-1 (Offline Code)</button>
+                  <button id="quickZoomWebBtn" class="btn sm full">Open Zoom Web App</button>
+                  <button id="quickJitsiBtn" class="btn sm full">Create Jitsi Group Room</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: MEETINGS -->
+        <section id="view-meetings" class="view" hidden>
+          <div class="subtabs">
+            <button class="subtab active" data-mtab="upcoming">Upcoming</button>
+            <button class="subtab" data-mtab="history">Call History</button>
+            <button class="subtab" data-mtab="direct">Direct 1:1 (Offline)</button>
+            <button class="subtab" data-mtab="external">Zoom &amp; Jitsi</button>
+          </div>
+
+          <div id="mtab-upcoming" class="mtab-pane active">
+            <div class="toolbar-row">
+              <button id="mtgNewBtn" class="btn primary">+ Schedule Meeting</button>
+              <button id="mtgInstantBtn" class="btn">Start Instant Meeting</button>
+            </div>
+            <div id="meetingsList" class="list-stack mt-12"></div>
+          </div>
+
+          <div id="mtab-history" class="mtab-pane" hidden>
+            <div id="historyList" class="list-stack"></div>
+          </div>
+
+          <!-- Preserved Original DUET 1.1 Direct 1-to-1 Offline WebRTC -->
+          <div id="mtab-direct" class="mtab-pane" hidden>
+            <div class="direct-grid">
+              <div class="card">
+                <span class="eyebrow">ORIGINAL DUET 1:1 DIRECT WEBRTC</span>
+                <h2>Peer-to-Peer Offline Call</h2>
+                <p class="muted">Pair directly between two devices using compressed <code>duet1.</code> codes—no server required.</p>
+                <div id="d1Stage" class="d1-stage">
+                  <video id="d1Remote" autoplay playsinline hidden></video>
+                  <video id="d1Self" muted autoplay playsinline hidden></video>
+                  <div id="d1Placeholder" class="muted">Camera off</div>
+                </div>
+                <div class="row-actions mt-12">
+                  <button id="d1Mic" class="btn sm">Mic off</button>
+                  <button id="d1Cam" class="btn sm">Camera off</button>
+                  <button id="d1Leave" class="btn danger sm" hidden>Leave</button>
+                </div>
+              </div>
+              <div class="card">
+                <div id="d1Lobby">
+                  <label for="d1Name">Display name</label>
+                  <input id="d1Name" maxlength="32" placeholder="Your name">
+                  <label class="check-row"><input id="d1Internet" type="checkbox"> Internet mode (Google STUN)</label>
+                  <div class="row-actions mt-12">
+                    <button id="d1Create" class="btn primary">Create invite</button>
+                    <button id="d1Join" class="btn">Join with code</button>
+                  </div>
+                </div>
+                <div id="d1Pair" hidden>
+                  <h3 id="d1Step">Invite</h3>
+                  <p id="d1Guide" class="muted"></p>
+                  <div id="d1OutBox" hidden>
+                    <textarea id="d1Out" readonly></textarea>
+                    <button id="d1Copy" class="btn sm mt-8">Copy code</button>
+                  </div>
+                  <div id="d1InBox">
+                    <label id="d1InLabel" for="d1Incoming">Invite code</label>
+                    <textarea id="d1Incoming" maxlength="98000" placeholder="Paste full duet1. code"></textarea>
+                    <button id="d1Apply" class="btn primary mt-8">Apply</button>
+                  </div>
+                  <button id="d1Cancel" class="btn mt-8">Cancel</button>
+                </div>
+                <div id="d1Chat" hidden class="mt-12">
+                  <div id="d1Messages" class="d1-msgs"></div>
+                  <form id="d1ChatForm" class="row-actions mt-8">
+                    <input id="d1Msg" placeholder="Message" maxlength="1500">
+                    <button class="btn primary sm" type="submit">Send</button>
+                  </form>
+                </div>
+                <div id="d1Note" class="form-error mt-8"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preserved Zoom & Jitsi Interoperability -->
+          <div id="mtab-external" class="mtab-pane" hidden>
+            <div class="two-col">
+              <div class="card">
+                <span class="eyebrow">ZOOM WORKPLACE</span>
+                <h3>Join Zoom Meeting</h3>
+                <p class="muted">Enter a 9–11 digit Zoom ID or meeting link to launch inside Zoom Web App.</p>
+                <div class="row-actions mt-12">
+                  <input id="extZoomInput" placeholder="Zoom Meeting ID or https://zoom.us/j/...">
+                  <button id="extZoomJoinBtn" class="btn primary">Join Zoom</button>
+                </div>
+                <button id="extZoomHomeBtn" class="btn mt-12">Open Zoom Web App</button>
+              </div>
+              <div class="card">
+                <span class="eyebrow">JITSI MEET</span>
+                <h3>Create Jitsi Room</h3>
+                <p class="muted">Generate a cryptographically random Jitsi room and add it to your calendar.</p>
+                <div class="row-actions mt-12">
+                  <input id="extJitsiLink" readonly>
+                  <button id="extJitsiNewBtn" class="btn">New Link</button>
+                </div>
+                <div class="row-actions mt-8">
+                  <button id="extJitsiCopyBtn" class="btn sm">Copy</button>
+                  <button id="extJitsiCalBtn" class="btn sm">Add to Calendar</button>
+                  <a id="extJitsiOpenBtn" class="btn primary sm" target="_blank" rel="noopener noreferrer">Open Jitsi ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: CALENDAR -->
+        <section id="view-calendar" class="view" hidden>
+          <div class="toolbar-row">
+            <input id="calDateFilter" type="date" aria-label="Filter calendar by date">
+            <button id="calScheduleBtn" class="btn primary">+ Schedule Event</button>
+            <button id="calShowAllBtn" class="btn">Show All Upcoming</button>
+          </div>
+          <div id="calendarAgenda" class="list-stack mt-12"></div>
+        </section>
+
+        <!-- VIEW: TEAM CHAT -->
+        <section id="view-chat" class="view" hidden>
+          <div class="chat-layout">
+            <div class="chat-sidebar card">
+              <div class="card-head"><h3>Channels</h3></div>
+              <div id="chatChannelList" class="channel-list"></div>
+            </div>
+            <div class="chat-main card">
+              <div class="chat-main-head">
+                <div>
+                  <h3 id="activeChannelTitle"># General</h3>
+                  <small class="muted" id="activeChannelSub">Persistent team workspace channel</small>
+                </div>
+                <button id="chatStartCallBtn" class="btn primary sm">📹 Start Meeting</button>
+              </div>
+              <div id="teamChatMessages" class="chat-stream"></div>
+              <form id="teamChatForm" class="chat-composer">
+                <input id="teamChatFile" type="file" hidden>
+                <button id="teamChatAttachBtn" type="button" class="btn sm" title="Attach file">📎</button>
+                <input id="teamChatInput" type="text" placeholder="Message channel..." maxlength="2000" autocomplete="off">
+                <button class="btn primary sm" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: CONTACTS -->
+        <section id="view-contacts" class="view" hidden>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head"><h3>My Contacts</h3></div>
+              <div id="contactsList" class="list-stack"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Find People</h3></div>
+              <div class="row-actions">
+                <input id="contactSearchInput" placeholder="Search by name, email, or PMI">
+                <button id="contactSearchBtn" class="btn primary sm">Search</button>
+              </div>
+              <div id="contactSearchResults" class="list-stack mt-12"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: RECORDINGS -->
+        <section id="view-recordings" class="view" hidden>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Meeting Recordings</h2>
+                <small class="muted">Consent-captured WebM recordings stored on your DUET server</small>
+              </div>
+              <button id="refreshRecsBtn" class="btn sm">Refresh</button>
+            </div>
+            <div id="recordingsList" class="list-stack mt-12"></div>
+          </div>
+          <div id="recPlayerCard" class="card mt-12" hidden>
+            <div class="card-head">
+              <h3 id="recPlayerTitle">Playback</h3>
+              <button id="recPlayerClose" class="btn sm">Close</button>
+            </div>
+            <video id="recPlayerVideo" controls playsinline class="rec-player"></video>
+          </div>
+        </section>
+
+        <!-- VIEW: SETTINGS -->
+        <section id="view-settings" class="view" hidden>
+          <div class="settings-grid">
+            <div class="card">
+              <span class="eyebrow">AUDIO</span>
+              <h3>Audio Devices &amp; Processing</h3>
+              <label for="setMicSelect">Microphone</label>
+              <select id="setMicSelect"></select>
+              <label for="setSpeakerSelect">Speaker / Output Route</label>
+              <select id="setSpeakerSelect"></select>
+              <div class="meter-wrap mt-12">
+                <small class="muted">Mic Test Level</small>
+                <div class="vu-bar"><div id="setMicMeter" class="vu-fill"></div></div>
+                <button id="setTestMicBtn" class="btn sm mt-8">Start Mic Test</button>
+              </div>
+              <label class="check-row"><input id="setEchoCancel" type="checkbox" checked> Echo Cancellation</label>
+              <label class="check-row"><input id="setNoiseSupp" type="checkbox" checked> Noise Suppression</label>
+            </div>
+
+            <div class="card">
+              <span class="eyebrow">VIDEO</span>
+              <h3>Camera &amp; Quality</h3>
+              <label for="setCamSelect">Camera</label>
+              <select id="setCamSelect"></select>
+              <label class="check-row"><input id="setHdVideo" type="checkbox" checked> HD Video (1280×720)</label>
+              <label class="check-row"><input id="setMirrorSelf" type="checkbox" checked> Mirror my video</label>
+              <div class="preview-box mt-12">
+                <video id="setCamPreview" autoplay muted playsinline></video>
+              </div>
+              <button id="setTestCamBtn" class="btn sm mt-8">Toggle Camera Preview</button>
+            </div>
+
+            <div class="card">
+              <span class="eyebrow">PRIVACY &amp; NOTIFICATIONS</span>
+              <h3>Meeting Security Defaults</h3>
+              <label class="check-row"><input id="setWaitDefault" type="checkbox" checked> Enable Waiting Room by default</label>
+              <label class="check-row"><input id="setMuteDefault" type="checkbox"> Mute participants on entry</label>
+              <label class="check-row"><input id="setNotifEnabled" type="checkbox" checked> Incoming call &amp; chat alerts</label>
+              <label class="check-row"><input id="setThemeLight" type="checkbox"> Light Theme</label>
+            </div>
+
+            <div class="card">
+              <span class="eyebrow">PROFILE &amp; SERVER</span>
+              <h3>Account Management</h3>
+              <label for="setDisplayName">Display Name</label>
+              <input id="setDisplayName" maxlength="48">
+              <label for="setServerUrl">Backend Server URL</label>
+              <input id="setServerUrl" type="url">
+              <div class="row-actions mt-12">
+                <button id="setSaveBtn" class="btn primary">Save Settings</button>
+                <button id="setSignOutBtn" class="btn danger">Sign Out</button>
+              </div>
+              <div id="setFeedback" class="muted mt-8"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <button class="mnav-item active" data-nav="home"><span>⌂</span><small>Home</small></button>
+      <button class="mnav-item" data-nav="meetings"><span>▣</span><small>Meetings</small></button>
+      <button class="mnav-item" data-nav="chat"><span>◫</span><small>Chat</small></button>
+      <button class="mnav-item" data-nav="contacts"><span>◎</span><small>Contacts</small></button>
+      <button class="mnav-item" data-nav="settings"><span>⚙</span><small>More</small></button>
+    </nav>
+  </div>
+
+  <!-- MODALS: JOIN / SCHEDULE / INCOMING CALL -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div id="joinModal" class="modal-card" hidden>
+      <div class="card-head">
+        <h2>Join a Meeting</h2>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <label for="joinInput">Meeting ID or Link (DUET, Zoom, or Jitsi)</label>
+      <input id="joinInput" placeholder="e.g. 482-910-3741 or https://..." autocomplete="off">
+      <label for="joinPasscode">Passcode (if required)</label>
+      <input id="joinPasscode" type="password" placeholder="Optional passcode">
+      <label for="joinDisplayName">Your Name</label>
+      <input id="joinDisplayName" maxlength="48">
+      <div id="joinError" class="form-error"></div>
+      <div class="row-actions mt-12">
+        <button class="btn modal-close">Cancel</button>
+        <button id="joinSubmitBtn" class="btn primary">Join Meeting</button>
+      </div>
+    </div>
+
+    <div id="scheduleModal" class="modal-card" hidden>
+      <div class="card-head">
+        <h2>Schedule a Meeting</h2>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <label for="schedTitle">Topic</label>
+      <input id="schedTitle" placeholder="Weekly Product Sync" maxlength="80">
+      <div class="two-col">
+        <div>
+          <label for="schedWhen">Start Time</label>
+          <input id="schedWhen" type="datetime-local">
+        </div>
+        <div>
+          <label for="schedMins">Duration (min)</label>
+          <input id="schedMins" type="number" min="5" max="1440" value="30">
+        </div>
+      </div>
+      <label for="schedPasscode">Passcode (optional)</label>
+      <input id="schedPasscode" placeholder="Leave blank for none">
+      <label class="check-row"><input id="schedWaitRoom" type="checkbox" checked> Waiting Room</label>
+      <label class="check-row"><input id="schedMuteEntry" type="checkbox"> Mute participants on entry</label>
+      <label class="check-row"><input id="schedHostShare" type="checkbox"> Host-only screen sharing</label>
+      <label class="check-row"><input id="schedAllowRec" type="checkbox" checked> Allow host recording</label>
+      <div class="row-actions mt-12">
+        <button class="btn modal-close">Cancel</button>
+        <button id="schedSubmitBtn" class="btn primary">Create Meeting</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INCOMING CALL TOAST -->
+  <div id="incomingCallToast" class="incoming-toast" hidden>
+    <div>
+      <strong id="incCallFrom">Someone</strong>
+      <div class="muted" id="incCallTitle">is inviting you to a DUET call</div>
+    </div>
+    <div class="row-actions">
+      <button id="incDeclineBtn" class="btn danger sm">Decline</button>
+      <button id="incAcceptBtn" class="btn primary sm">Join</button>
+    </div>
+  </div>
+
+  <!-- ACTIVE MEETING WORKSPACE -->
+  <div id="meetingRoom" class="meeting-room" hidden>
+    <!-- WAITING ROOM OVERLAY -->
+    <div id="waitingOverlay" class="waiting-overlay" hidden>
+      <div class="waiting-card">
+        <span class="duet-logo" aria-hidden="true"></span>
+        <h2 id="waitTitle">Waiting for host to admit you…</h2>
+        <p class="muted" id="waitMeta">Meeting ID: ---</p>
+        <div class="waiting-spinner"></div>
+        <button id="waitLeaveBtn" class="btn danger mt-12">Leave Waiting Room</button>
+      </div>
+    </div>
+
+    <!-- RECORDING CONSENT MODAL -->
+    <div id="recConsentBanner" class="rec-consent-banner" hidden>
+      <div>
+        <strong>⏺ This meeting is being recorded</strong>
+        <span id="recConsentText" class="muted">Host started recording. Stay to consent, or leave the meeting.</span>
+      </div>
+      <div class="row-actions">
+        <button id="recConsentOkBtn" class="btn primary sm">Got it</button>
+        <button id="recConsentLeaveBtn" class="btn danger sm">Leave</button>
+      </div>
+    </div>
+
+    <!-- MEETING TOP BAR -->
+    <header class="mtg-topbar">
+      <div class="mtg-info">
+        <span class="shield-badge" title="Encrypted DTLS-SRTP WebRTC SFU">🛡</span>
+        <div>
+          <div class="mtg-title-row">
+            <strong id="mtgRoomTitle">DUET Meeting</strong>
+            <span id="mtgLockedBadge" class="pill-warn" hidden>🔒 Locked</span>
+            <span id="mtgRecBadge" class="pill-rec" hidden>● REC <span id="mtgRecTimer">00:00</span></span>
+          </div>
+          <small class="muted">ID: <span id="mtgRoomCode">---</span> · <span id="mtgElapsed">00:00</span> · <span id="mtgNetStats">SFU Connected</span></small>
+        </div>
+      </div>
+
+      <div class="mtg-top-actions">
+        <button id="mtgCopyInviteBtn" class="btn sm">Copy Invite</button>
+        <button id="mtgViewModeBtn" class="btn sm" title="Switch Gallery / Speaker View">⊞ Gallery</button>
+        <select id="mtgAudioRouteBtn" class="btn sm" aria-label="Audio output route" title="Speaker / Audio Route">
+          <option value="speaker">🔊 Speaker</option>
+          <option value="earpiece">📱 Earpiece</option>
+          <option value="bluetooth">🎧 Bluetooth</option>
+        </select>
+        <button id="mtgFullscreenBtn" class="btn sm" title="Fullscreen">⛶</button>
+      </div>
+    </header>
+
+    <!-- MEETING MAIN STAGE + SIDEBAR -->
+    <div class="mtg-body">
+      <div id="mtgStage" class="mtg-stage gallery">
+        <div id="mtgGrid" class="video-grid"></div>
+        <div id="reactionFloatLayer" class="reaction-float-layer"></div>
+      </div>
+
+      <aside id="mtgDrawer" class="mtg-drawer" hidden>
+        <div class="drawer-tabs">
+          <button id="drawerTabParts" class="dtab active">Participants (<span id="drawerPartCount">1</span>)</button>
+          <button id="drawerTabChat" class="dtab">Chat</button>
+          <button id="drawerCloseBtn" class="icon-btn">✕</button>
+        </div>
+
+        <!-- PARTICIPANTS PANE -->
+        <div id="drawerPartsPane" class="drawer-pane">
+          <div id="waitingQueueSection" class="waiting-queue" hidden>
+            <div class="card-head">
+              <strong class="eyebrow">WAITING ROOM (<span id="waitQueueCount">0</span>)</strong>
+              <button id="admitAllBtn" class="btn primary xs">Admit All</button>
+            </div>
+            <div id="waitingQueueList" class="list-stack"></div>
+          </div>
+
+          <div id="hostControlsBar" class="host-controls-bar" hidden>
+            <button id="hcMuteAllBtn" class="btn xs">Mute All</button>
+            <button id="hcLockBtn" class="btn xs">Lock</button>
+            <button id="hcWaitBtn" class="btn xs">Waiting Room</button>
+            <button id="hcSharePolicyBtn" class="btn xs">Host Share Only</button>
+          </div>
+
+          <div id="participantList" class="list-stack"></div>
+        </div>
+
+        <!-- IN-MEETING CHAT PANE -->
+        <div id="drawerChatPane" class="drawer-pane" hidden>
+          <div class="chat-target-row">
+            <label for="mtgChatTarget">To:</label>
+            <select id="mtgChatTarget"><option value="">Everyone</option></select>
+          </div>
+          <div id="mtgChatMessages" class="chat-stream"></div>
+          <form id="mtgChatForm" class="chat-composer">
+            <input id="mtgChatFile" type="file" hidden>
+            <button id="mtgChatAttachBtn" type="button" class="btn sm" title="Share file">📎</button>
+            <input id="mtgChatInput" type="text" placeholder="Type message..." maxlength="2000" autocomplete="off">
+            <button class="btn primary sm" type="submit">Send</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+
+    <!-- MEETING BOTTOM DOCK -->
+    <footer class="mtg-dock">
+      <div class="dock-group">
+        <button id="ctlMicBtn" class="dock-btn active"><span class="d-ico">🎙</span><small>Mute</small></button>
+        <button id="ctlCamBtn" class="dock-btn active"><span class="d-ico">📷</span><small>Stop Video</small></button>
+        <button id="ctlSwitchCamBtn" class="dock-btn"><span class="d-ico">🔄</span><small>Switch Cam</small></button>
+      </div>
+
+      <div class="dock-group">
+        <button id="ctlShareBtn" class="dock-btn"><span class="d-ico">🖥</span><small>Share</small></button>
+        <button id="ctlPartsBtn" class="dock-btn"><span class="d-ico">👥</span><small>People</small><span id="ctlWaitDot" class="badge" hidden>0</span></button>
+        <button id="ctlChatBtn" class="dock-btn"><span class="d-ico">💬</span><small>Chat</small><span id="ctlChatDot" class="badge" hidden>0</span></button>
+        <button id="ctlHandBtn" class="dock-btn"><span class="d-ico">✋</span><small>Raise Hand</small></button>
+        <div class="react-wrap">
+          <button id="ctlReactBtn" class="dock-btn"><span class="d-ico">😊</span><small>React</small></button>
+          <div id="reactPicker" class="react-picker" hidden>
+            <button data-emoji="👏">👏</button>
+            <button data-emoji="👍">👍</button>
+            <button data-emoji="❤️">❤️</button>
+            <button data-emoji="😂">😂</button>
+            <button data-emoji="🎉">🎉</button>
+            <button data-emoji="😮">😮</button>
+          </div>
+        </div>
+        <button id="ctlRecordBtn" class="dock-btn" hidden><span class="d-ico">⏺</span><small>Record</small></button>
+      </div>
+
+      <div class="dock-group">
+        <button id="ctlLeaveBtn" class="dock-btn danger"><small>Leave</small></button>
+        <button id="ctlEndAllBtn" class="dock-btn danger" hidden><small>End All</small></button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toastBar" class="toast-bar" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

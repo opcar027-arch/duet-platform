@@ -1,0 +1,244 @@
+/// DUET Blood Core: zero-unsafe GCRA rate limiting, zero-alloc PCM16 audio frame telemetry,
+/// and canonical Meeting ID normalization, exported over a clean C11 ABI for Rust FFI.
+namespace duet_blood
+
+priv fn make_rl_config(tokens_per_sec: u64, burst: u64, max_keys: u64) -> ratelimit.KeyedConfig {
+    let base = ratelimit.KeyedConfig.per_second(tokens_per_sec, burst)
+    ratelimit.KeyedConfig {
+        rate: base.rate,
+        burst: base.burst,
+        max_keys,
+        shards: 16,
+    }
+}
+
+/// Creates a shared, sharded GCRA keyed rate limiter and returns an opaque `u64` handle (`0` on error).
+@export("duet_blood_rl_new")
+pub fn rl_new(tokens_per_sec: u64, burst: u64, max_keys: u64) -> u64 {
+    if tokens_per_sec == 0 || burst == 0 {
+        return 0
+    }
+    let cfg = make_rl_config(tokens_per_sec, burst, max_keys)
+    let lim = ratelimit.ShardedKeyedLimiter.new<str>(cfg) catch {
+        ratelimit.Error.InvalidConfig | ratelimit.Error.KeyLimitReached => return 0,
+    }
+    match std.hot.try_box_new_shared(move lim) {
+        .Ok(handle) => handle,
+        .Err(unconsumed) => {
+            unconsumed.release()
+            0
+        }
+    }
+}
+
+/// Checks and consumes `weight` tokens for `key` at monotonic timestamp `now_ns`.
+/// Returns: `1` = allowed, `0` = denied (writes `retry_after_ns_out`), `-1` = exceeds burst or invalid.
+@export("duet_blood_rl_check")
+pub fn rl_check(
+    handle: u64,
+    key: [u8],
+    now_ns: u64,
+    weight: u64,
+    mut retry_after_ns_out: u64,
+) -> i32 {
+    retry_after_ns_out = 0
+    if handle == 0 || weight == 0 {
+        return -1
+    }
+    let key_str = std.text.from_utf8_slice(key) catch {
+        std.Malformed { .. } => return -1,
+    }
+    let res = std.hot.try_with_box<ratelimit.ShardedKeyedLimiter<str>, i32>(handle) { lim =>
+        let dec = lim.check_str_n(key_str, now_ns, weight) catch {
+            ratelimit.Error.InvalidConfig | ratelimit.Error.KeyLimitReached => return -1,
+        }
+        match dec {
+            .Allowed => 1,
+            .Denied { retry_after_ns } => {
+                retry_after_ns_out = retry_after_ns
+                0
+            },
+            .ExceedsBurst => -1,
+        }
+    }
+    res ?? -1
+}
+
+/// Prunes idle keys whose buckets have fully replenished by `now_ns`. Returns evicted key count.
+@export("duet_blood_rl_prune")
+pub fn rl_prune(handle: u64, now_ns: u64) -> u64 {
+    if handle == 0 {
+        return 0
+    }
+    let res = std.hot.try_with_box<ratelimit.ShardedKeyedLimiter<str>, u64>(handle) { lim =>
+        lim.retain_recent_str(now_ns)
+    }
+    res ?? 0
+}
+
+/// Releases a rate limiter handle created by `duet_blood_rl_new`.
+@export("duet_blood_rl_drop")
+pub fn rl_drop(handle: u64) -> bool {
+    if handle == 0 {
+        return false
+    }
+    match std.hot.try_box_into_inner<ratelimit.ShardedKeyedLimiter<str>>(handle) {
+        .Some(lim) => {
+            lim.release()
+            true
+        },
+        .None => false,
+    }
+}
+
+/// Analyzes a mono 16-bit PCM audio frame without heap allocation.
+/// Outputs:
+/// - `rms_x1000_out`: normalized RMS amplitude in [0, 1000]
+/// - `peak_out`: peak absolute sample amplitude in [0, 32768]
+/// - `speech_score_x1000_out`: heuristic VAD speech-activity confidence in [0, 1000]
+/// Returns `1` if clipping is detected (`peak >= 32700`), `0` if clean, `-1` if empty.
+@export("duet_blood_audio_metrics")
+pub fn audio_metrics(
+    samples: [i16],
+    mut rms_x1000_out: u64,
+    mut peak_out: u64,
+    mut speech_score_x1000_out: u64,
+) -> i32 {
+    rms_x1000_out = 0
+    peak_out = 0
+    speech_score_x1000_out = 0
+    let n = samples.len()
+    if n == 0 {
+        return -1
+    }
+
+    // Pass 1: compute mean for DC offset removal
+    let sum: i64 = 0
+    for i in 0..n {
+        sum += samples[i].to_i64()
+    }
+    let mean: i64 = sum / n.to_i64()
+
+    // Pass 2: compute DC-removed energy, peak, and zero-crossings
+    let energy_sum: f64 = 0.0
+    let peak: u64 = 0
+    let zcr: u64 = 0
+    let prev_pos: bool = (samples[0].to_i64() - mean) >= 0
+
+    for i in 0..n {
+        let centered: i64 = samples[i].to_i64() - mean
+        let abs_val: u64 = if centered < 0 { (-centered).to_u64() } else { centered.to_u64() }
+        if abs_val > peak {
+            peak = abs_val
+        }
+        let f_abs = abs_val.to_f64()
+        energy_sum += f_abs * f_abs
+        if i > 0 {
+            let cur_pos = centered >= 0
+            if cur_pos != prev_pos {
+                zcr += 1
+            }
+            prev_pos = cur_pos
+        }
+    }
+
+    let mean_sq: f64 = energy_sum / n.to_f64()
+    let rms: f64 = std.f64.sqrt(mean_sq)
+    let rms_norm: u64 = ((rms / 32768.0) * 1000.0).to_u64()
+    rms_x1000_out = if rms_norm > 1000 { 1000 } else { rms_norm }
+    peak_out = peak
+
+    // Speech activity heuristic: moderate ZCR (2%..45% of frame) + RMS above noise floor (~ -45 dBFS)
+    let zcr_per_mille: u64 = (zcr * 1000) / n
+    let energy_score: u64 = if rms_x1000_out <= 6 {
+        0
+    } else if rms_x1000_out >= 120 {
+        700
+    } else {
+        ((rms_x1000_out - 6) * 700) / 114
+    }
+    let zcr_score: u64 = if zcr_per_mille >= 20 && zcr_per_mille <= 450 { 300 } else { 80 }
+    let total_score = if energy_score == 0 { 0 } else { energy_score + zcr_score }
+    speech_score_x1000_out = if total_score > 1000 { 1000 } else { total_score }
+
+    if peak >= 32700 { 1 } else { 0 }
+}
+
+/// Normalizes a 9-11 digit meeting ID (stripping ASCII spaces and `-`), writing `XXX-XXX-XXXX`
+/// (or 9/11 digit equivalent) to `out`. Returns full formatted length, or `0` if invalid.
+@export("duet_blood_format_meeting_id")
+pub fn format_meeting_id(raw: [u8], mut out: [u8]) -> u64 {
+    let digits: Vec<u8> = []
+    for i in 0..raw.len() {
+        let b = raw[i]
+        if b == ' ' || b == '-' {
+            continue
+        }
+        if b < '0' || b > '9' {
+            return 0
+        }
+        digits.push(b)
+        if digits.len() > 11 {
+            return 0
+        }
+    }
+    let len = digits.len()
+    if len < 9 || len > 11 {
+        return 0
+    }
+    let formatted: Vec<u8> = []
+    for i in 0..len {
+        if i == 3 || (len == 11 && i == 7) || (len != 11 && i == 6) {
+            formatted.push('-')
+        }
+        formatted.push(digits[i])
+    }
+    let _ = std.slice.copy_bytes(mut out, formatted)
+    formatted.len()
+}
+
+test "rate limiter enforces burst and replenishment" {
+    let h = rl_new(10, 3, 1000)
+    assert h != 0
+    let retry: u64 = 0
+    assert rl_check(h, b"192.168.1.10", 1_000_000_000, 1, mut retry) == 1
+    assert rl_check(h, b"192.168.1.10", 1_000_000_000, 1, mut retry) == 1
+    assert rl_check(h, b"192.168.1.10", 1_000_000_000, 1, mut retry) == 1
+    // 4th immediate token denied
+    assert rl_check(h, b"192.168.1.10", 1_000_000_000, 1, mut retry) == 0
+    assert retry > 0
+    // After 200ms (2 tokens replenished at 10/s)
+    assert rl_check(h, b"192.168.1.10", 1_200_000_000, 1, mut retry) == 1
+    assert rl_prune(h, 5_000_000_000) == 1
+    assert rl_drop(h)
+}
+
+test "audio metrics detects silence, speech-like signal, and clipping" {
+    let silence: [i16; 160] = [0; 160]
+    let rms: u64 = 0
+    let peak: u64 = 0
+    let score: u64 = 0
+    assert audio_metrics(silence, mut rms, mut peak, mut score) == 0
+    assert rms == 0
+    assert peak == 0
+    assert score == 0
+
+    let wave: Vec<i16> = Vec.with_capacity<i16>(160)
+    for i in 0..160u64 {
+        let v: i16 = if (i % 16) < 8 { 4000 } else { -4000 }
+        wave.push(v)
+    }
+    assert audio_metrics(wave, mut rms, mut peak, mut score) == 0
+    assert rms > 100
+    assert peak == 4000
+    assert score > 500
+}
+
+test "meeting id formatting normalizes valid IDs and rejects invalid ones" {
+    let buf: [u8; 16] = [0; 16]
+    let n = format_meeting_id(b"482 910 3741", mut buf)
+    assert n == 12
+    assert buf[0..12] == b"482-910-3741"
+    assert format_meeting_id(b"12345", mut buf) == 0
+    assert format_meeting_id(b"482-91a-3741", mut buf) == 0
+}

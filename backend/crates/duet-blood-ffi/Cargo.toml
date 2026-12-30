@@ -1,0 +1,9 @@
+[package]
+name = "duet-blood-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Safe Rust FFI wrapper around Blood duet_blood static library"
+
+[dependencies]
+libc = "0.2"

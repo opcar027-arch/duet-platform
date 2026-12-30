@@ -1,0 +1,235 @@
+{
+  "authority": "original-files",
+  "carries_target_content": true,
+  "confidence": "observed",
+  "coverage": {
+    "status": "complete"
+  },
+  "environment": {
+    "clean_room": false,
+    "engine": "builtin",
+    "engine_version": "0.8.0",
+    "host": "linux-x86_64"
+  },
+  "id": "ev_c1332a606370ea61e4a413d238d83f36cbd4de42e51e863187dd4490697e86d6",
+  "limitations": [
+    {
+      "code": "verification_scope",
+      "message": "Signatures ARE verified cryptographically here (v2/v3 signature over the signed data plus a recomputed APK content digest; v1 PKCS#7 over the .SF plus MANIFEST.MF per-file digests). NOT checked: certificate revocation, v3 key-rotation lineage/proof-of-rotation, rollback protection, source-stamp, and whether the signing certificate is one you trust (the certificate SHA-256 fingerprint is reported so you can compare it yourself)."
+    }
+  ],
+  "links": [],
+  "locations": [
+    {
+      "kind": "path",
+      "value": "/home/antigravity/duet-platform/android/app/build/outputs/apk/release/app-release.apk"
+    }
+  ],
+  "operation": "android_package_show",
+  "params": {
+    "include_manifest_xml": true,
+    "path": "/home/antigravity/duet-platform/android/app/build/outputs/apk/release/app-release.apk"
+  },
+  "result": {
+    "assets": 3,
+    "dex": [
+      {
+        "bytes": 35056,
+        "checksum_ok": true,
+        "classes": 30,
+        "fields": 80,
+        "methods": 357,
+        "name": "classes.dex",
+        "sha256": "8009afc5fc763d67f4e8194dbc95d3a02db44f8a4fed7892a6c00826aabedfb5",
+        "strings": 621,
+        "version": "038"
+      }
+    ],
+    "entries": 12,
+    "has_resources_arsc": true,
+    "manifest": {
+      "application": {
+        "allow_backup": false,
+        "debuggable": null,
+        "enabled": null,
+        "extract_native_libs": false,
+        "label": "@0x7f020000",
+        "name": null,
+        "network_security_config": "@0x7f040000",
+        "permission": null,
+        "test_only": null,
+        "uses_cleartext_traffic": null
+      },
+      "components": [
+        {
+          "authorities": null,
+          "enabled": null,
+          "exported": true,
+          "exported_attribute": true,
+          "intent_filters": [
+            {
+              "actions": [
+                "android.intent.action.MAIN"
+              ],
+              "categories": [
+                "android.intent.category.LAUNCHER"
+              ],
+              "data": []
+            }
+          ],
+          "kind": "activity",
+          "name": "app.duet.calls.MainActivity",
+          "permission": null,
+          "read_permission": null,
+          "write_permission": null
+        },
+        {
+          "authorities": null,
+          "enabled": null,
+          "exported": false,
+          "exported_attribute": false,
+          "intent_filters": [],
+          "kind": "service",
+          "name": "app.duet.calls.CallForegroundService",
+          "permission": null,
+          "read_permission": null,
+          "write_permission": null
+        }
+      ],
+      "declared_permissions": [],
+      "max_sdk": null,
+      "min_sdk": "26",
+      "package": "app.duet.calls",
+      "target_sdk": "35",
+      "uses_features": [
+        "android.hardware.camera",
+        "android.hardware.camera.autofocus",
+        "android.hardware.microphone"
+      ],
+      "uses_libraries": [],
+      "uses_permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.WAKE_LOCK",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_CAMERA",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ],
+      "version_code": "20",
+      "version_name": "2.0"
+    },
+    "manifest_xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" android:versionCode=\"20\" android:versionName=\"2.0\" android:compileSdkVersion=\"35\" android:compileSdkVersionCodename=\"15\" package=\"app.duet.calls\" platformBuildVersionCode=\"35\" platformBuildVersionName=\"15\">\n  <uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"35\">\n  </uses-sdk>\n  <uses-permission android:name=\"android.permission.INTERNET\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.RECORD_AUDIO\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.WAKE_LOCK\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MICROPHONE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\">\n  </uses-permission>\n  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\">\n  </uses-feature>\n  <application android:theme=\"@0x7f030000\" android:label=\"@0x7f020000\" android:icon=\"@0x7f010000\" android:allowBackup=\"false\" android:extractNativeLibs=\"false\" android:networkSecurityConfig=\"@0x7f040000\">\n    <activity android:name=\"app.duet.calls.MainActivity\" android:exported=\"true\" android:launchMode=\"1\" android:configChanges=\"0xda0\" android:windowSoftInputMode=\"0x10\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.MAIN\">\n        </action>\n        <category android:name=\"android.intent.category.LAUNCHER\">\n        </category>\n      </intent-filter>\n    </activity>\n    <service android:name=\"app.duet.calls.CallForegroundService\" android:exported=\"false\" android:foregroundServiceType=\"0xe0\">\n    </service>\n  </application>\n</manifest>\n",
+    "max_sdk": null,
+    "min_sdk": "26",
+    "native_libraries": {
+      "arm64-v8a": [
+        {
+          "bytes": 581328,
+          "compression": "stored",
+          "name": "libduet_native.so"
+        }
+      ],
+      "x86_64": [
+        {
+          "bytes": 560008,
+          "compression": "stored",
+          "name": "libduet_native.so"
+        }
+      ]
+    },
+    "package": "app.duet.calls",
+    "res_files": 2,
+    "signing": {
+      "schemes": [
+        "v2"
+      ],
+      "signing_block": {
+        "entries": [
+          {
+            "id": "0x7109871a",
+            "name": "signature scheme v2",
+            "size": 1390
+          },
+          {
+            "id": "0x504b4453",
+            "name": "dependency info",
+            "size": 202
+          },
+          {
+            "id": "0x42726577",
+            "name": "verity padding",
+            "size": 2436
+          }
+        ],
+        "offset": 1220392,
+        "signers": [
+          {
+            "certificates": [
+              {
+                "bytes": 744,
+                "issuer": "CN=Android Debug, O=Android, C=US",
+                "not_after": "20561222143605Z",
+                "not_before": "261230143605Z",
+                "notes": [],
+                "public_key_algorithm": "rsaEncryption",
+                "serial": "01",
+                "sha256": "14543527c26e8afa591d0c4e5623a32cfa9c186b7aa4ea289598a3152cf38ece",
+                "signature_algorithm": "sha256WithRSAEncryption",
+                "subject": "CN=Android Debug, O=Android, C=US",
+                "version": 1
+              }
+            ],
+            "digests": [
+              {
+                "algorithm": "0x0103",
+                "algorithm_name": "RSASSA-PKCS1-v1_5 with SHA2-256",
+                "digest": "c16cdeeee9a4c3c75fa0e1fb73e2ebebd5b5f9aa86c5e8c0e00dd2ffe4867c27"
+              }
+            ],
+            "max_sdk": null,
+            "min_sdk": null,
+            "public_key_bytes": 294,
+            "scheme": "v2",
+            "signature_algorithms": [
+              "RSASSA-PKCS1-v1_5 with SHA2-256 (0x0103)"
+            ],
+            "verification": {
+              "algorithm": "RSASSA-PKCS1-v1_5 with SHA2-256",
+              "certificate_sha256": "14543527c26e8afa591d0c4e5623a32cfa9c186b7aa4ea289598a3152cf38ece",
+              "digest_matches": true,
+              "max_sdk": null,
+              "min_sdk": null,
+              "notes": [
+                "the APK signer has incomplete required fields"
+              ],
+              "public_key_matches_certificate": true,
+              "scheme": "v2",
+              "signature_valid": {
+                "status": "valid"
+              },
+              "verified": false
+            }
+          }
+        ],
+        "size": 4088
+      },
+      "v1": []
+    },
+    "target_sdk": "35",
+    "version_code": "20",
+    "version_name": "2.0",
+    "warnings": []
+  },
+  "subject": {
+    "kind": "apk",
+    "name": "app-release.apk",
+    "sha256": "7830d20e78eca17e9b71c1db78c84e26887f1562ec1a9903989ecd92c74dd619"
+  },
+  "summary": "app.duet.calls (app-release.apk, version 2.0, SDK 26–35): 12 permissions, 2 components (1 exported), 1 DEX file(s), native code for arm64-v8a, x86_64; signed with scheme v2 (present but NOT verified)."
+}

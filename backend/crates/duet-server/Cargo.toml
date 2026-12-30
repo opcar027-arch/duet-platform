@@ -1,0 +1,30 @@
+[package]
+name = "duet-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DUET real-time signaling, WebRTC SFU, and collaboration backend"
+
+[dependencies]
+duet-blood-ffi = { path = "../duet-blood-ffi" }
+axum = { version = "0.7", features = ["ws", "multipart"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["cors", "fs", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+webrtc = "0.12"
+argon2 = "0.5"
+rand = "0.8"
+hmac = "0.12"
+sha2 = "0.10"
+sha1 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dashmap = "6"
+bytes = "1"
+futures-util = "0.3"
