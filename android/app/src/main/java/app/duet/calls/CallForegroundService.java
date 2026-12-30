@@ -33,10 +33,10 @@ import java.nio.ByteBuffer;
  * and streaming real Android screen frames to the WebView bridge.
  */
 public final class CallForegroundService extends Service {
-    public static final String CHANNEL_ID = "duet_calls";
+    public static final String CHANNEL_ID = "duet_v2_calls";
     public static final int NOTIF_ID = 4102;
-    public static final String ACTION_START = "app.duet.calls.START_CALL";
-    public static final String ACTION_STOP = "app.duet.calls.STOP_CALL";
+    public static final String ACTION_START = "app.duet.calls.v2.START_CALL";
+    public static final String ACTION_STOP = "app.duet.calls.v2.STOP_CALL";
     public static final String EXTRA_MEETING_CODE = "meeting_code";
 
     public interface ScreenFrameListener {

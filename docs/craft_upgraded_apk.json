@@ -11,7 +11,7 @@
     "engine_version": "0.8.0",
     "host": "linux-x86_64"
   },
-  "id": "ev_c1332a606370ea61e4a413d238d83f36cbd4de42e51e863187dd4490697e86d6",
+  "id": "ev_1b0931cbc8caa53432b695e104b3fbff1aa5e7b0fa06a83f3938e5ce2b4d4084",
   "limitations": [
     {
       "code": "verification_scope",
@@ -34,13 +34,13 @@
     "assets": 3,
     "dex": [
       {
-        "bytes": 35056,
+        "bytes": 35068,
         "checksum_ok": true,
         "classes": 30,
         "fields": 80,
         "methods": 357,
         "name": "classes.dex",
-        "sha256": "8009afc5fc763d67f4e8194dbc95d3a02db44f8a4fed7892a6c00826aabedfb5",
+        "sha256": "e87e7e0066132826cdb1f62144100218debf1f1ea45d224c634d5615f989f1fa",
         "strings": 621,
         "version": "038"
       }
@@ -99,7 +99,7 @@
       "declared_permissions": [],
       "max_sdk": null,
       "min_sdk": "26",
-      "package": "app.duet.calls",
+      "package": "app.duet.calls.v2",
       "target_sdk": "35",
       "uses_features": [
         "android.hardware.camera",
@@ -124,7 +124,7 @@
       "version_code": "20",
       "version_name": "2.0"
     },
-    "manifest_xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" android:versionCode=\"20\" android:versionName=\"2.0\" android:compileSdkVersion=\"35\" android:compileSdkVersionCodename=\"15\" package=\"app.duet.calls\" platformBuildVersionCode=\"35\" platformBuildVersionName=\"15\">\n  <uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"35\">\n  </uses-sdk>\n  <uses-permission android:name=\"android.permission.INTERNET\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.RECORD_AUDIO\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.WAKE_LOCK\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MICROPHONE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\">\n  </uses-permission>\n  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\">\n  </uses-feature>\n  <application android:theme=\"@0x7f030000\" android:label=\"@0x7f020000\" android:icon=\"@0x7f010000\" android:allowBackup=\"false\" android:extractNativeLibs=\"false\" android:networkSecurityConfig=\"@0x7f040000\">\n    <activity android:name=\"app.duet.calls.MainActivity\" android:exported=\"true\" android:launchMode=\"1\" android:configChanges=\"0xda0\" android:windowSoftInputMode=\"0x10\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.MAIN\">\n        </action>\n        <category android:name=\"android.intent.category.LAUNCHER\">\n        </category>\n      </intent-filter>\n    </activity>\n    <service android:name=\"app.duet.calls.CallForegroundService\" android:exported=\"false\" android:foregroundServiceType=\"0xe0\">\n    </service>\n  </application>\n</manifest>\n",
+    "manifest_xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" android:versionCode=\"20\" android:versionName=\"2.0\" android:compileSdkVersion=\"35\" android:compileSdkVersionCodename=\"15\" package=\"app.duet.calls.v2\" platformBuildVersionCode=\"35\" platformBuildVersionName=\"15\">\n  <uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"35\">\n  </uses-sdk>\n  <uses-permission android:name=\"android.permission.INTERNET\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.RECORD_AUDIO\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.WAKE_LOCK\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MICROPHONE\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_CAMERA\">\n  </uses-permission>\n  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\">\n  </uses-permission>\n  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\">\n  </uses-feature>\n  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\">\n  </uses-feature>\n  <application android:theme=\"@0x7f030000\" android:label=\"@0x7f020000\" android:icon=\"@0x7f010000\" android:allowBackup=\"false\" android:extractNativeLibs=\"false\" android:networkSecurityConfig=\"@0x7f040000\">\n    <activity android:name=\"app.duet.calls.MainActivity\" android:exported=\"true\" android:launchMode=\"1\" android:configChanges=\"0xda0\" android:windowSoftInputMode=\"0x10\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.MAIN\">\n        </action>\n        <category android:name=\"android.intent.category.LAUNCHER\">\n        </category>\n      </intent-filter>\n    </activity>\n    <service android:name=\"app.duet.calls.CallForegroundService\" android:exported=\"false\" android:foregroundServiceType=\"0xe0\">\n    </service>\n  </application>\n</manifest>\n",
     "max_sdk": null,
     "min_sdk": "26",
     "native_libraries": {
@@ -143,18 +143,24 @@
         }
       ]
     },
-    "package": "app.duet.calls",
+    "package": "app.duet.calls.v2",
     "res_files": 2,
     "signing": {
       "schemes": [
-        "v2"
+        "v2",
+        "v3"
       ],
       "signing_block": {
         "entries": [
           {
             "id": "0x7109871a",
             "name": "signature scheme v2",
-            "size": 1390
+            "size": 1961
+          },
+          {
+            "id": "0xf05368c0",
+            "name": "signature scheme v3",
+            "size": 1961
           },
           {
             "id": "0x504b4453",
@@ -164,44 +170,44 @@
           {
             "id": "0x42726577",
             "name": "verity padding",
-            "size": 2436
+            "size": 3988
           }
         ],
-        "offset": 1220392,
+        "offset": 1220400,
         "signers": [
           {
             "certificates": [
               {
-                "bytes": 744,
-                "issuer": "CN=Android Debug, O=Android, C=US",
-                "not_after": "20561222143605Z",
-                "not_before": "261230143605Z",
+                "bytes": 1047,
+                "issuer": "C=IN, O=DUET, CN=DUET 2.0 Release",
+                "not_after": "20561222151533Z",
+                "not_before": "261230151533Z",
                 "notes": [],
                 "public_key_algorithm": "rsaEncryption",
-                "serial": "01",
-                "sha256": "14543527c26e8afa591d0c4e5623a32cfa9c186b7aa4ea289598a3152cf38ece",
-                "signature_algorithm": "sha256WithRSAEncryption",
-                "subject": "CN=Android Debug, O=Android, C=US",
-                "version": 1
+                "serial": "232f8b918cad6a32",
+                "sha256": "7edc2848e23a7f7de4483ab72ecc377020bb81636d13bfdcb8762e4faa53ce12",
+                "signature_algorithm": "sha384WithRSAEncryption",
+                "subject": "C=IN, O=DUET, CN=DUET 2.0 Release",
+                "version": 3
               }
             ],
             "digests": [
               {
                 "algorithm": "0x0103",
                 "algorithm_name": "RSASSA-PKCS1-v1_5 with SHA2-256",
-                "digest": "c16cdeeee9a4c3c75fa0e1fb73e2ebebd5b5f9aa86c5e8c0e00dd2ffe4867c27"
+                "digest": "b8211be8f90e25261f3a29fa5f59be9a653258517460a956b0b4751e440b17d0"
               }
             ],
             "max_sdk": null,
             "min_sdk": null,
-            "public_key_bytes": 294,
+            "public_key_bytes": 422,
             "scheme": "v2",
             "signature_algorithms": [
               "RSASSA-PKCS1-v1_5 with SHA2-256 (0x0103)"
             ],
             "verification": {
               "algorithm": "RSASSA-PKCS1-v1_5 with SHA2-256",
-              "certificate_sha256": "14543527c26e8afa591d0c4e5623a32cfa9c186b7aa4ea289598a3152cf38ece",
+              "certificate_sha256": "7edc2848e23a7f7de4483ab72ecc377020bb81636d13bfdcb8762e4faa53ce12",
               "digest_matches": true,
               "max_sdk": null,
               "min_sdk": null,
@@ -215,9 +221,54 @@
               },
               "verified": false
             }
+          },
+          {
+            "certificates": [
+              {
+                "bytes": 1047,
+                "issuer": "C=IN, O=DUET, CN=DUET 2.0 Release",
+                "not_after": "20561222151533Z",
+                "not_before": "261230151533Z",
+                "notes": [],
+                "public_key_algorithm": "rsaEncryption",
+                "serial": "232f8b918cad6a32",
+                "sha256": "7edc2848e23a7f7de4483ab72ecc377020bb81636d13bfdcb8762e4faa53ce12",
+                "signature_algorithm": "sha384WithRSAEncryption",
+                "subject": "C=IN, O=DUET, CN=DUET 2.0 Release",
+                "version": 3
+              }
+            ],
+            "digests": [
+              {
+                "algorithm": "0x0103",
+                "algorithm_name": "RSASSA-PKCS1-v1_5 with SHA2-256",
+                "digest": "b8211be8f90e25261f3a29fa5f59be9a653258517460a956b0b4751e440b17d0"
+              }
+            ],
+            "max_sdk": 2147483647,
+            "min_sdk": 24,
+            "public_key_bytes": 422,
+            "scheme": "v3",
+            "signature_algorithms": [
+              "RSASSA-PKCS1-v1_5 with SHA2-256 (0x0103)"
+            ],
+            "verification": {
+              "algorithm": "RSASSA-PKCS1-v1_5 with SHA2-256",
+              "certificate_sha256": "7edc2848e23a7f7de4483ab72ecc377020bb81636d13bfdcb8762e4faa53ce12",
+              "digest_matches": true,
+              "max_sdk": 2147483647,
+              "min_sdk": 24,
+              "notes": [],
+              "public_key_matches_certificate": true,
+              "scheme": "v3",
+              "signature_valid": {
+                "status": "valid"
+              },
+              "verified": true
+            }
           }
         ],
-        "size": 4088
+        "size": 8184
       },
       "v1": []
     },
@@ -229,7 +280,7 @@
   "subject": {
     "kind": "apk",
     "name": "app-release.apk",
-    "sha256": "7830d20e78eca17e9b71c1db78c84e26887f1562ec1a9903989ecd92c74dd619"
+    "sha256": "57acec2d4cfbaa3b4fc193b2870f3992199f36941e9b0340634d589f62052f4c"
   },
-  "summary": "app.duet.calls (app-release.apk, version 2.0, SDK 26–35): 12 permissions, 2 components (1 exported), 1 DEX file(s), native code for arm64-v8a, x86_64; signed with scheme v2 (present but NOT verified)."
+  "summary": "app.duet.calls.v2 (app-release.apk, version 2.0, SDK 26–35): 12 permissions, 2 components (1 exported), 1 DEX file(s), native code for arm64-v8a, x86_64; signed with scheme v2, v3 (cryptographically VERIFIED)."
 }

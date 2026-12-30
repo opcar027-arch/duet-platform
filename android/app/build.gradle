@@ -8,7 +8,7 @@ android {
     buildToolsVersion "35.0.0"
 
     defaultConfig {
-        applicationId "app.duet.calls"
+        applicationId "app.duet.calls.v2"
         minSdk 26
         targetSdk 35
         versionCode 20
@@ -19,10 +19,29 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("DUET_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("DUET_KEYSTORE_PASS")
+                keyAlias System.getenv("DUET_KEY_ALIAS")
+                keyPassword System.getenv("DUET_KEY_PASS")
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            def ksPath = System.getenv("DUET_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
         debug {
             debuggable true
