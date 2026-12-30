@@ -188,6 +188,8 @@ pub async fn guest_session(
             "email": claims.email,
             "display_name": final_name,
             "avatar_color": color,
+            "avatar_url": "",
+            "auth_provider": "guest",
             "personal_meeting_id": pmi,
             "status": "available",
             "settings_json": "{}",
@@ -195,6 +197,286 @@ pub async fn guest_session(
         }
     }))
     .into_response()
+}
+
+pub async fn logout(State(state): State<AppState>, auth: Option<AuthUser>) -> impl IntoResponse {
+    if let Some(a) = auth {
+        if !a.claims.is_guest {
+            let _ = state
+                .db
+                .update_user_profile(&a.claims.sub, None, Some("available"), None, None);
+        }
+    }
+    Json(serde_json::json!({ "logged_out": true }))
+}
+
+pub async fn google_config(State(state): State<AppState>) -> impl IntoResponse {
+    let web_client_id = state.config.google_web_client_id.clone();
+    let configured = web_client_id.is_some() || !state.config.google_allowed_audiences.is_empty();
+    let pkce_redirect_enabled =
+        state.config.google_web_client_id.is_some() && state.config.google_client_secret.is_some();
+    Json(serde_json::json!({
+        "configured": configured,
+        "web_client_id": web_client_id,
+        "pkce_redirect_enabled": pkce_redirect_enabled,
+        "android_package": "app.duet.calls.v2",
+        "oauth_scopes": ["openid", "email", "profile"],
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct GoogleAuthReq {
+    pub id_token: String,
+    pub nonce: Option<String>,
+}
+
+fn complete_google_session(
+    state: &AppState,
+    claims: crate::google_oauth::GoogleClaims,
+) -> Result<(String, crate::db::UserRow, bool), Response> {
+    let id = Uuid::new_v4().to_string();
+    let pmi = random_pmi();
+    let color = pick_avatar_color(&claims.email);
+    let default_settings = serde_json::json!({
+        "theme": "dark",
+        "hd_video": true,
+        "mirror_self": true,
+        "echo_cancellation": true,
+        "noise_suppression": true,
+        "waiting_room_default": true,
+        "notifications_enabled": true,
+        "audio_output": "speaker"
+    })
+    .to_string();
+
+    let (user, created) = state
+        .db
+        .upsert_google_user(
+            &id,
+            &claims.sub,
+            &claims.email,
+            &claims.name,
+            &color,
+            &claims.picture,
+            &pmi,
+            &default_settings,
+        )
+        .map_err(|_| err_json(StatusCode::INTERNAL_SERVER_ERROR, "Failed to provision Google user"))?;
+
+    if created {
+        let _ = state.db.create_meeting(
+            &format!("pmi-{}", user.id),
+            &user.personal_meeting_id,
+            &user.id,
+            &user.display_name,
+            &format!("{}'s Personal Meeting Room", user.display_name),
+            None,
+            &chrono::Utc::now().to_rfc3339(),
+            60,
+            true,
+            false,
+            false,
+            true,
+            true,
+            "scheduled",
+        );
+    }
+
+    let jwt_claims = Claims {
+        sub: user.id.clone(),
+        email: user.email.clone(),
+        name: user.display_name.clone(),
+        is_guest: false,
+        exp: chrono::Utc::now().timestamp() + 86400 * 7,
+    };
+    let token = sign_token(&state.config.jwt_secret, &jwt_claims)
+        .map_err(|_| err_json(StatusCode::INTERNAL_SERVER_ERROR, "Token generation failed"))?;
+
+    Ok((token, user, created))
+}
+
+pub async fn google_auth(
+    State(state): State<AppState>,
+    Json(req): Json<GoogleAuthReq>,
+) -> impl IntoResponse {
+    if !state.check_rate_limit("auth:google", 1) {
+        return err_json(StatusCode::TOO_MANY_REQUESTS, "Rate limit exceeded");
+    }
+    if req.id_token.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "Missing Google ID token");
+    }
+
+    let g_claims = match state
+        .google_oauth
+        .verify_id_token(
+            &req.id_token,
+            &state.config.google_allowed_audiences,
+            req.nonce.as_deref(),
+            None,
+        )
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let (st, msg) = e.status_and_message();
+            return err_json(st, &msg);
+        }
+    };
+
+    match complete_google_session(&state, g_claims) {
+        Ok((token, user, created)) => Json(serde_json::json!({
+            "token": token,
+            "user": user,
+            "created": created,
+        }))
+        .into_response(),
+        Err(resp) => resp,
+    }
+}
+
+#[derive(Deserialize)]
+pub struct OAuthStartQuery {
+    pub origin: Option<String>,
+}
+
+pub async fn google_oauth_start(
+    State(state): State<AppState>,
+    Query(q): Query<OAuthStartQuery>,
+) -> impl IntoResponse {
+    let Some(ref client_id) = state.config.google_web_client_id else {
+        return err_json(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Google OAuth is not configured on the server (set DUET_GOOGLE_CLIENT_ID).",
+        );
+    };
+    if state.config.google_client_secret.is_none() {
+        return err_json(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Browser PKCE code exchange requires DUET_GOOGLE_CLIENT_SECRET on the server.",
+        );
+    }
+    let base = state.config.public_base_url.trim_end_matches('/');
+    let redirect_uri = format!("{base}/api/auth/google/callback");
+    let origin = q
+        .origin
+        .filter(|o| o.starts_with("http://") || o.starts_with("https://"))
+        .unwrap_or_else(|| base.to_string());
+
+    let auth_url = state
+        .google_oauth
+        .start_pkce_flow(client_id, &redirect_uri, &origin);
+    axum::response::Redirect::temporary(&auth_url).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct OAuthCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+
+fn oauth_popup_html(payload: serde_json::Value) -> Response {
+    let json_literal = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
+    let html = format!(
+        r#"<!doctype html>
+<html><head><meta charset="utf-8"><title>DUET Google Sign-In</title></head>
+<body style="font-family:sans-serif;background:#0b1014;color:#f3f7fa;display:grid;place-items:center;height:100vh;margin:0">
+<p id="msg">Completing sign-in…</p>
+<script>
+const data = {json_literal};
+if (window.opener && !window.opener.closed) {{
+  window.opener.postMessage({{ type: "duet_google_oauth", payload: data }}, "*");
+  window.close();
+}} else if (data.ok) {{
+  localStorage.setItem("duet_token", data.token);
+  localStorage.setItem("duet_user", JSON.stringify(data.user));
+  location.replace("/");
+}} else {{
+  document.getElementById("msg").textContent = data.error || "Sign-in cancelled or failed.";
+}}
+</script>
+</body></html>"#
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .body(Body::from(html))
+        .unwrap()
+}
+
+pub async fn google_oauth_callback(
+    State(state): State<AppState>,
+    Query(q): Query<OAuthCallbackQuery>,
+) -> impl IntoResponse {
+    if let Some(err) = q.error {
+        let cancelled = err == "access_denied";
+        let msg = if cancelled {
+            "Google sign-in was cancelled.".to_string()
+        } else {
+            q.error_description.unwrap_or(err)
+        };
+        return oauth_popup_html(serde_json::json!({
+            "ok": false,
+            "cancelled": cancelled,
+            "error": msg,
+        }));
+    }
+
+    let (Some(code), Some(st_param)) = (q.code, q.state) else {
+        return oauth_popup_html(serde_json::json!({
+            "ok": false,
+            "error": "Missing OAuth authorization code or state.",
+        }));
+    };
+
+    let (Some(client_id), Some(client_secret)) = (
+        state.config.google_web_client_id.as_deref(),
+        state.config.google_client_secret.as_deref(),
+    ) else {
+        return oauth_popup_html(serde_json::json!({
+            "ok": false,
+            "error": "Google OAuth server configuration is incomplete.",
+        }));
+    };
+
+    let base = state.config.public_base_url.trim_end_matches('/');
+    let redirect_uri = format!("{base}/api/auth/google/callback");
+
+    let (claims, _origin) = match state
+        .google_oauth
+        .exchange_code_and_verify(
+            &code,
+            &st_param,
+            &redirect_uri,
+            client_id,
+            client_secret,
+            &state.config.google_allowed_audiences,
+        )
+        .await
+    {
+        Ok(res) => res,
+        Err(e) => {
+            let (_st, msg) = e.status_and_message();
+            return oauth_popup_html(serde_json::json!({
+                "ok": false,
+                "error": msg,
+            }));
+        }
+    };
+
+    match complete_google_session(&state, claims) {
+        Ok((token, user, created)) => oauth_popup_html(serde_json::json!({
+            "ok": true,
+            "token": token,
+            "user": user,
+            "created": created,
+        })),
+        Err(_) => oauth_popup_html(serde_json::json!({
+            "ok": false,
+            "error": "Failed to sign DUET session.",
+        })),
+    }
 }
 
 pub async fn get_profile(State(state): State<AppState>, auth: AuthUser) -> impl IntoResponse {
@@ -730,5 +1012,276 @@ pub async fn analyze_audio(
         }))
         .into_response(),
         None => err_json(StatusCode::BAD_REQUEST, "Empty sample buffer"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::verify_password;
+    use crate::db::Database;
+
+    #[test]
+    fn google_user_create_return_and_email_link_without_storing_password() {
+        let dir = std::env::temp_dir().join(format!("duet-google-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Database::open(&dir.join("duet.db")).unwrap();
+
+        // 1. New Google account creation
+        let (u1, created1) = db
+            .upsert_google_user(
+                "user-g1",
+                "sub-google-100",
+                "carol.google@example.com",
+                "Carol Google",
+                "#81efcc",
+                "https://lh3.googleusercontent.com/a/carol",
+                "111-222-3333",
+                "{}",
+            )
+            .unwrap();
+        assert!(created1);
+        assert_eq!(u1.auth_provider, "google");
+        assert_eq!(u1.avatar_url, "https://lh3.googleusercontent.com/a/carol");
+
+        // Verify no Google password is stored or accepted by password auth
+        let (_, sentinel_hash) = db
+            .get_user_auth_by_email("carol.google@example.com")
+            .unwrap()
+            .unwrap();
+        assert_eq!(sentinel_hash, "!GOOGLE_OAUTH_NO_PASSWORD!");
+        assert!(!verify_password("", &sentinel_hash));
+        assert!(!verify_password("!GOOGLE_OAUTH_NO_PASSWORD!", &sentinel_hash));
+
+        // 2. Returning Google account preserves user ID & PMI, refreshes avatar URL
+        let (u2, created2) = db
+            .upsert_google_user(
+                "user-g2-ignored",
+                "sub-google-100",
+                "carol.google@example.com",
+                "Carol New Name",
+                "#afadff",
+                "https://lh3.googleusercontent.com/a/carol-v2",
+                "999-888-7777",
+                "{}",
+            )
+            .unwrap();
+        assert!(!created2);
+        assert_eq!(u2.id, "user-g1");
+        assert_eq!(u2.personal_meeting_id, "111-222-3333");
+        assert_eq!(u2.avatar_url, "https://lh3.googleusercontent.com/a/carol-v2");
+
+        // 3. Linking existing email/password user preserves password + user ID
+        let pw_hash = hash_password("LocalSecret99!").unwrap();
+        let local_u = db
+            .create_user(
+                "user-local-1",
+                "dave@example.com",
+                &pw_hash,
+                "Dave Local",
+                "#77c7ff",
+                "444-555-6666",
+                "{}",
+            )
+            .unwrap();
+        assert_eq!(local_u.auth_provider, "local");
+
+        let (linked_u, created_link) = db
+            .upsert_google_user(
+                "user-g-unused",
+                "sub-google-dave",
+                "dave@example.com",
+                "Dave Google",
+                "#77c7ff",
+                "https://lh3.googleusercontent.com/a/dave",
+                "777-888-9999",
+                "{}",
+            )
+            .unwrap();
+        assert!(!created_link);
+        assert_eq!(linked_u.id, "user-local-1");
+        assert_eq!(linked_u.personal_meeting_id, "444-555-6666");
+        assert_eq!(linked_u.auth_provider, "linked");
+        let (_, stored_pw) = db.get_user_auth_by_email("dave@example.com").unwrap().unwrap();
+        assert!(verify_password("LocalSecret99!", &stored_pw));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn google_oauth_http_routes_end_to_end_and_live_jwks_check() {
+        use axum::{routing::{get, post}, Router};
+        use rand::rngs::OsRng;
+        use rsa::pkcs1v15::SigningKey;
+        use rsa::signature::{SignatureEncoding, Signer};
+        use rsa::traits::PublicKeyParts;
+        use rsa::RsaPrivateKey;
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+        use std::sync::Arc;
+        use std::time::Instant;
+
+        let priv_key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+        let pub_key = priv_key.to_public_key();
+        let kid = "http-e2e-kid";
+        let jwks = serde_json::json!({
+            "keys": [{
+                "kty": "RSA",
+                "alg": "RS256",
+                "use": "sig",
+                "kid": kid,
+                "n": URL_SAFE_NO_PAD.encode(pub_key.n().to_bytes_be()),
+                "e": URL_SAFE_NO_PAD.encode(pub_key.e().to_bytes_be()),
+            }]
+        });
+        let jwks_app = Router::new().route("/certs", get(move || async move { Json(jwks.clone()) }));
+        let jwks_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let jwks_url = format!("http://{}/certs", jwks_listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let _ = axum::serve(jwks_listener, jwks_app).await;
+        });
+
+        let dir = std::env::temp_dir().join(format!("duet-http-google-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::AppConfig::from_env();
+        cfg.data_dir = dir.clone();
+        cfg.db_path = dir.join("duet.db");
+        cfg.google_web_client_id = Some("duet-test-client.apps.googleusercontent.com".to_string());
+        cfg.google_allowed_audiences = vec!["duet-test-client.apps.googleusercontent.com".to_string()];
+
+        let state = AppState {
+            config: Arc::new(cfg),
+            db: Database::open(&dir.join("duet.db")).unwrap(),
+            sfu: Arc::new(crate::sfu::SfuEngine::new().unwrap()),
+            hub: Arc::new(crate::ws::SignalingHub::new()),
+            rate_limiter: Arc::new(duet_blood_ffi::BloodRateLimiter::new(120, 240, 10_000).unwrap()),
+            google_oauth: Arc::new(crate::google_oauth::GoogleOAuthService::with_urls(
+                jwks_url,
+                crate::google_oauth::GOOGLE_TOKEN_URL.to_string(),
+            )),
+            started_at: Instant::now(),
+        };
+
+        let app = Router::new()
+            .route("/api/auth/google/config", get(google_config))
+            .route("/api/auth/google", post(google_auth))
+            .route("/api/auth/google/callback", get(google_oauth_callback))
+            .route("/api/auth/logout", post(logout))
+            .with_state(state.clone());
+
+        let sign = |payload: serde_json::Value| -> String {
+            let hdr = URL_SAFE_NO_PAD.encode(
+                serde_json::to_vec(&serde_json::json!({"alg":"RS256","typ":"JWT","kid":kid})).unwrap(),
+            );
+            let pay = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap());
+            let input = format!("{hdr}.{pay}");
+            let sig = SigningKey::<sha2::Sha256>::new(priv_key.clone()).sign(input.as_bytes());
+            format!("{input}.{}", URL_SAFE_NO_PAD.encode(sig.to_bytes()))
+        };
+
+        let now = chrono::Utc::now().timestamp();
+        let valid_tok = sign(serde_json::json!({
+            "iss": "https://accounts.google.com",
+            "aud": "duet-test-client.apps.googleusercontent.com",
+            "sub": "sub-e2e-1",
+            "email": "e2e.google@example.com",
+            "email_verified": true,
+            "name": "E2E Google User",
+            "picture": "https://lh3.googleusercontent.com/a/e2e",
+            "nonce": "nonce-abc",
+            "iat": now - 5,
+            "exp": now + 3600
+        }));
+
+        // 1. New Google account -> 200 OK, created=true
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = reqwest::Client::new();
+        let r1 = client
+            .post(format!("{base}/api/auth/google"))
+            .json(&serde_json::json!({ "id_token": valid_tok, "nonce": "nonce-abc" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r1.status(), StatusCode::OK);
+        let j1: serde_json::Value = r1.json().await.unwrap();
+        assert_eq!(j1["created"], true);
+        assert_eq!(j1["user"]["auth_provider"], "google");
+        let duet_jwt = j1["token"].as_str().unwrap().to_string();
+
+        // 2. Existing Google account -> 200 OK, created=false, same user id
+        let r2 = client
+            .post(format!("{base}/api/auth/google"))
+            .json(&serde_json::json!({ "id_token": valid_tok, "nonce": "nonce-abc" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r2.status(), StatusCode::OK);
+        let j2: serde_json::Value = r2.json().await.unwrap();
+        assert_eq!(j2["created"], false);
+        assert_eq!(j2["user"]["id"], j1["user"]["id"]);
+
+        // 3. Invalid token (bad sig) -> 401
+        let r_bad = client
+            .post(format!("{base}/api/auth/google"))
+            .json(&serde_json::json!({ "id_token": format!("{valid_tok}x") }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_bad.status(), StatusCode::UNAUTHORIZED);
+
+        // 4. Expired token -> 401
+        let expired_tok = sign(serde_json::json!({
+            "iss": "https://accounts.google.com",
+            "aud": "duet-test-client.apps.googleusercontent.com",
+            "sub": "sub-e2e-1",
+            "email": "e2e.google@example.com",
+            "email_verified": true,
+            "exp": now - 120
+        }));
+        let r_exp = client
+            .post(format!("{base}/api/auth/google"))
+            .json(&serde_json::json!({ "id_token": expired_tok }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_exp.status(), StatusCode::UNAUTHORIZED);
+
+        // 5. Cancelled OAuth callback -> HTML indicates cancelled=true
+        let r_cancel = client
+            .get(format!("{base}/api/auth/google/callback?error=access_denied"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_cancel.status(), StatusCode::OK);
+        let body_cancel = r_cancel.text().await.unwrap();
+        assert!(body_cancel.contains("\"cancelled\":true"));
+
+        // 6. Logout -> 200 OK
+        let r_out = client
+            .post(format!("{base}/api/auth/logout"))
+            .bearer_auth(&duet_jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_out.status(), StatusCode::OK);
+
+        // 7. Live Google JWKS connectivity & real rejection of forged token
+        let live_svc = crate::google_oauth::GoogleOAuthService::new();
+        let live_res = live_svc
+            .verify_id_token(
+                &valid_tok,
+                &["duet-test-client.apps.googleusercontent.com".to_string()],
+                None,
+                None,
+            )
+            .await;
+        // Must NOT panic or accept our local test key against real Google JWKS:
+        assert!(matches!(live_res, Err(crate::google_oauth::GoogleAuthError::InvalidToken(_))));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -14,6 +14,8 @@ pub struct UserRow {
     pub email: String,
     pub display_name: String,
     pub avatar_color: String,
+    pub avatar_url: String,
+    pub auth_provider: String,
     pub personal_meeting_id: String,
     pub status: String,
     pub settings_json: String,
@@ -135,6 +137,9 @@ impl Database {
                 password_hash TEXT NOT NULL,
                 display_name TEXT NOT NULL,
                 avatar_color TEXT NOT NULL,
+                avatar_url TEXT NOT NULL DEFAULT '',
+                auth_provider TEXT NOT NULL DEFAULT 'local',
+                google_sub TEXT,
                 personal_meeting_id TEXT UNIQUE NOT NULL,
                 status TEXT NOT NULL DEFAULT 'available',
                 settings_json TEXT NOT NULL DEFAULT '{}',
@@ -236,6 +241,15 @@ impl Database {
     fn seed_defaults(&self) -> Result<(), rusqlite::Error> {
         let now = chrono::Utc::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
+        // Idempotent schema migrations for pre-existing databases
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local'", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN google_sub TEXT", []);
+        let _ = conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL",
+            [],
+        );
+
         conn.execute(
             "INSERT OR IGNORE INTO chat_channels (id, name, kind, created_at) VALUES (?1, ?2, 'channel', ?3)",
             params!["general", "# General", now],
@@ -251,6 +265,21 @@ impl Database {
         Ok(())
     }
 
+    fn row_to_user(r: &rusqlite::Row<'_>) -> Result<UserRow, rusqlite::Error> {
+        Ok(UserRow {
+            id: r.get(0)?,
+            email: r.get(1)?,
+            display_name: r.get(2)?,
+            avatar_color: r.get(3)?,
+            avatar_url: r.get(4)?,
+            auth_provider: r.get(5)?,
+            personal_meeting_id: r.get(6)?,
+            status: r.get(7)?,
+            settings_json: r.get(8)?,
+            created_at: r.get(9)?,
+        })
+    }
+
     pub fn create_user(
         &self,
         id: &str,
@@ -264,8 +293,8 @@ impl Database {
         let now = chrono::Utc::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO users (id, email, password_hash, display_name, avatar_color, personal_meeting_id, status, settings_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'available', ?7, ?8)",
+            "INSERT INTO users (id, email, password_hash, display_name, avatar_color, avatar_url, auth_provider, google_sub, personal_meeting_id, status, settings_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, '', 'local', NULL, ?6, 'available', ?7, ?8)",
             params![id, email, password_hash, display_name, avatar_color, pmi, settings_json, now],
         )?;
         Ok(UserRow {
@@ -273,11 +302,104 @@ impl Database {
             email: email.to_string(),
             display_name: display_name.to_string(),
             avatar_color: avatar_color.to_string(),
+            avatar_url: String::new(),
+            auth_provider: "local".to_string(),
             personal_meeting_id: pmi.to_string(),
             status: "available".to_string(),
             settings_json: settings_json.to_string(),
             created_at: now,
         })
+    }
+
+    /// Creates a Google-backed user or links a verified Google identity onto an existing account.
+    /// Never stores any Google password.
+    pub fn upsert_google_user(
+        &self,
+        new_id: &str,
+        google_sub: &str,
+        email: &str,
+        display_name: &str,
+        avatar_color: &str,
+        avatar_url: &str,
+        pmi: &str,
+        settings_json: &str,
+    ) -> Result<(UserRow, bool), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+
+        // 1. Returning Google user by stable subject identifier
+        let by_sub: Option<String> = conn
+            .query_row(
+                "SELECT id FROM users WHERE google_sub = ?1",
+                params![google_sub],
+                |r| r.get(0),
+            )
+            .optional()?;
+
+        if let Some(existing_id) = by_sub {
+            if !avatar_url.is_empty() {
+                conn.execute(
+                    "UPDATE users SET avatar_url = ?1 WHERE id = ?2",
+                    params![avatar_url, existing_id],
+                )?;
+            }
+            let user = conn.query_row(
+                "SELECT id, email, display_name, avatar_color, avatar_url, auth_provider, personal_meeting_id, status, settings_json, created_at
+                 FROM users WHERE id = ?1",
+                params![existing_id],
+                Self::row_to_user,
+            )?;
+            return Ok((user, false));
+        }
+
+        // 2. Link existing account with matching verified email
+        let by_email: Option<String> = conn
+            .query_row(
+                "SELECT id FROM users WHERE lower(email) = lower(?1)",
+                params![email],
+                |r| r.get(0),
+            )
+            .optional()?;
+
+        if let Some(existing_id) = by_email {
+            conn.execute(
+                "UPDATE users
+                 SET google_sub = ?1,
+                     avatar_url = CASE WHEN ?2 != '' THEN ?2 ELSE avatar_url END,
+                     auth_provider = CASE WHEN auth_provider = 'local' THEN 'linked' ELSE auth_provider END
+                 WHERE id = ?3",
+                params![google_sub, avatar_url, existing_id],
+            )?;
+            let user = conn.query_row(
+                "SELECT id, email, display_name, avatar_color, avatar_url, auth_provider, personal_meeting_id, status, settings_json, created_at
+                 FROM users WHERE id = ?1",
+                params![existing_id],
+                Self::row_to_user,
+            )?;
+            return Ok((user, false));
+        }
+
+        // 3. Brand new user created via Google OAuth (non-Argon2 sentinel disables password login)
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO users (id, email, password_hash, display_name, avatar_color, avatar_url, auth_provider, google_sub, personal_meeting_id, status, settings_json, created_at)
+             VALUES (?1, ?2, '!GOOGLE_OAUTH_NO_PASSWORD!', ?3, ?4, ?5, 'google', ?6, ?7, 'available', ?8, ?9)",
+            params![new_id, email, display_name, avatar_color, avatar_url, google_sub, pmi, settings_json, now],
+        )?;
+        Ok((
+            UserRow {
+                id: new_id.to_string(),
+                email: email.to_string(),
+                display_name: display_name.to_string(),
+                avatar_color: avatar_color.to_string(),
+                avatar_url: avatar_url.to_string(),
+                auth_provider: "google".to_string(),
+                personal_meeting_id: pmi.to_string(),
+                status: "available".to_string(),
+                settings_json: settings_json.to_string(),
+                created_at: now,
+            },
+            true,
+        ))
     }
 
     pub fn get_user_auth_by_email(
@@ -286,24 +408,10 @@ impl Database {
     ) -> Result<Option<(UserRow, String)>, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
-            "SELECT id, email, display_name, avatar_color, personal_meeting_id, status, settings_json, created_at, password_hash
+            "SELECT id, email, display_name, avatar_color, avatar_url, auth_provider, personal_meeting_id, status, settings_json, created_at, password_hash
              FROM users WHERE lower(email) = lower(?1)",
             params![email],
-            |r| {
-                Ok((
-                    UserRow {
-                        id: r.get(0)?,
-                        email: r.get(1)?,
-                        display_name: r.get(2)?,
-                        avatar_color: r.get(3)?,
-                        personal_meeting_id: r.get(4)?,
-                        status: r.get(5)?,
-                        settings_json: r.get(6)?,
-                        created_at: r.get(7)?,
-                    },
-                    r.get(8)?,
-                ))
-            },
+            |r| Ok((Self::row_to_user(r)?, r.get(10)?)),
         )
         .optional()
     }
@@ -311,21 +419,10 @@ impl Database {
     pub fn get_user_by_id(&self, id: &str) -> Result<Option<UserRow>, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
-            "SELECT id, email, display_name, avatar_color, personal_meeting_id, status, settings_json, created_at
+            "SELECT id, email, display_name, avatar_color, avatar_url, auth_provider, personal_meeting_id, status, settings_json, created_at
              FROM users WHERE id = ?1",
             params![id],
-            |r| {
-                Ok(UserRow {
-                    id: r.get(0)?,
-                    email: r.get(1)?,
-                    display_name: r.get(2)?,
-                    avatar_color: r.get(3)?,
-                    personal_meeting_id: r.get(4)?,
-                    status: r.get(5)?,
-                    settings_json: r.get(6)?,
-                    created_at: r.get(7)?,
-                })
-            },
+            Self::row_to_user,
         )
         .optional()
     }
@@ -360,23 +457,12 @@ impl Database {
         let pattern = format!("%{}%", query.trim());
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, email, display_name, avatar_color, personal_meeting_id, status, settings_json, created_at
+            "SELECT id, email, display_name, avatar_color, avatar_url, auth_provider, personal_meeting_id, status, settings_json, created_at
              FROM users
              WHERE id != ?1 AND (lower(display_name) LIKE lower(?2) OR lower(email) LIKE lower(?2) OR personal_meeting_id LIKE ?2)
              ORDER BY display_name ASC LIMIT 30",
         )?;
-        let rows = stmt.query_map(params![exclude_id, pattern], |r| {
-            Ok(UserRow {
-                id: r.get(0)?,
-                email: r.get(1)?,
-                display_name: r.get(2)?,
-                avatar_color: r.get(3)?,
-                personal_meeting_id: r.get(4)?,
-                status: r.get(5)?,
-                settings_json: r.get(6)?,
-                created_at: r.get(7)?,
-            })
-        })?;
+        let rows = stmt.query_map(params![exclude_id, pattern], Self::row_to_user)?;
         rows.collect()
     }
 

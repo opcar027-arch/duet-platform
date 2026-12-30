@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
 
     private AudioRouteManager audioRouteManager;
+    private GoogleAuthHelper googleAuthHelper;
     private CallForegroundService callService;
     private boolean serviceBound = false;
     private OnBackInvokedCallback backCallback;
@@ -368,6 +369,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         audioRouteManager = new AudioRouteManager(this);
+        googleAuthHelper = new GoogleAuthHelper(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backCallback = this::handleBack;
@@ -537,6 +539,38 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isNativeLoaded() {
             return NativeBridge.isNativeLoaded();
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeGoogleSignIn() {
+            return googleAuthHelper != null;
+        }
+
+        @JavascriptInterface
+        public void startGoogleSignIn(String serverClientId, String nonce) {
+            runOnUiThread(() -> {
+                if (googleAuthHelper == null) return;
+                googleAuthHelper.signIn(serverClientId, nonce, (ok, cancelled, idToken, error) -> runOnUiThread(() -> {
+                    if (home == null) return;
+                    String jsonPayload = "{"
+                        + "\"ok\":" + ok + ","
+                        + "\"cancelled\":" + cancelled + ","
+                        + "\"id_token\":" + (idToken != null ? quoteJs(idToken) : "null") + ","
+                        + "\"error\":" + (error != null ? quoteJs(error) : "null")
+                        + "}";
+                    home.evaluateJavascript(
+                        "window.__duetOnGoogleAuthResult && window.__duetOnGoogleAuthResult(" + jsonPayload + ");",
+                        null
+                    );
+                }));
+            });
+        }
+
+        @JavascriptInterface
+        public void signOutGoogle() {
+            runOnUiThread(() -> {
+                if (googleAuthHelper != null) googleAuthHelper.signOut();
+            });
         }
     }
 }

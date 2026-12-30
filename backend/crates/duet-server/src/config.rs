@@ -18,6 +18,9 @@ pub struct AppConfig {
     pub turn_shared_secret: Option<String>,
     pub stun_urls: Vec<String>,
     pub public_base_url: String,
+    pub google_web_client_id: Option<String>,
+    pub google_client_secret: Option<String>,
+    pub google_allowed_audiences: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -82,6 +85,33 @@ impl AppConfig {
         let public_base_url = std::env::var("DUET_PUBLIC_URL")
             .unwrap_or_else(|_| format!("http://127.0.0.1:{}", bind_addr.split(':').last().unwrap_or("8443")));
 
+        let google_web_client_id = std::env::var("DUET_GOOGLE_CLIENT_ID")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let google_client_secret = std::env::var("DUET_GOOGLE_CLIENT_SECRET")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let mut google_allowed_audiences: Vec<String> = Vec::new();
+        if let Some(ref cid) = google_web_client_id {
+            google_allowed_audiences.push(cid.clone());
+        }
+        if let Ok(extra) = std::env::var("DUET_GOOGLE_ANDROID_CLIENT_ID") {
+            let trimmed = extra.trim().to_string();
+            if !trimmed.is_empty() && !google_allowed_audiences.contains(&trimmed) {
+                google_allowed_audiences.push(trimmed);
+            }
+        }
+        if let Ok(csv) = std::env::var("DUET_GOOGLE_ALLOWED_AUDIENCES") {
+            for item in csv.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                if !google_allowed_audiences.contains(&item) {
+                    google_allowed_audiences.push(item);
+                }
+            }
+        }
+
         Self {
             bind_addr,
             db_path,
@@ -92,6 +122,9 @@ impl AppConfig {
             turn_shared_secret,
             stun_urls,
             public_base_url,
+            google_web_client_id,
+            google_client_secret,
+            google_allowed_audiences,
         }
     }
 

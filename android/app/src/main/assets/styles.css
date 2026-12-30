@@ -473,3 +473,80 @@ label { display: block; margin: 12px 0 6px; font-weight: 500; font-size: 13px; c
   .mtg-dock { justify-content: center; padding: 8px; }
   .dock-btn { min-width: 50px; padding: 7px 6px; }
 }
+
+/* Official Google Sign-In Button & Avatar Images */
+.google-auth-wrap { margin-bottom: 14px; }
+.google-btn {
+  width: 100%;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #131314;
+  color: #e3e3e3;
+  border: 1px solid #8e918f;
+  font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+  transition: background 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.google-btn:hover:not(:disabled) {
+  background: #1f2124;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.google-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+html[data-theme="light"] .google-btn {
+  background: #ffffff;
+  color: #1f1f1f;
+  border-color: #747775;
+}
+html[data-theme="light"] .google-btn:hover:not(:disabled) {
+  background: #f7f8f8;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.25);
+}
+.google-g-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.google-btn-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: duet-spin 0.7s linear infinite;
+}
+@keyframes duet-spin { to { transform: rotate(360deg); } }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.avatar { overflow: hidden; }
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+

@@ -220,6 +220,7 @@ function setAuthMode(mode) {
   $('tabLogin').classList.toggle('active', mode === 'login');
   $('tabRegister').classList.toggle('active', mode === 'register');
   $('tabGuest').classList.toggle('active', mode === 'guest');
+  show('googleAuthWrap', mode !== 'guest');
   show('authNameWrap', mode === 'register' || mode === 'guest');
   show('authEmailWrap', mode !== 'guest');
   show('authPassWrap', mode !== 'guest');
@@ -230,6 +231,173 @@ function setAuthMode(mode) {
 $('tabLogin').onclick = () => setAuthMode('login');
 $('tabRegister').onclick = () => setAuthMode('register');
 $('tabGuest').onclick = () => setAuthMode('guest');
+
+function setGoogleLoading(loading) {
+  const btn = $('googleSignInBtn');
+  if (!btn) return;
+  btn.disabled = loading;
+  btn.querySelector('.google-g-icon').hidden = loading;
+  btn.querySelector('.google-btn-spinner').hidden = !loading;
+  $('googleBtnLabel').textContent = loading ? 'Signing in with Google…' : 'Continue with Google';
+}
+
+async function finishAuthSession(res) {
+  state.token = res.token;
+  state.user = res.user;
+  localStorage.setItem('duet_token', state.token);
+  localStorage.setItem('duet_user', JSON.stringify(state.user));
+  show('authScreen', false);
+  await bootstrapWorkspace();
+}
+
+function generateOAuthNonce() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function loadGoogleGisScript() {
+  if (window.google?.accounts?.id) return;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Unable to load Google Identity Services (check network/ad-blocker).'));
+    document.head.appendChild(s);
+  });
+}
+
+$('googleSignInBtn').onclick = async () => {
+  $('authErr').textContent = '';
+  const srv = $('authServerUrl').value.trim().replace(/\/+$/, '');
+  if (srv) {
+    state.serverUrl = srv;
+    localStorage.setItem('duet_server_url', srv);
+  }
+  if (navigator.onLine === false) {
+    $('authErr').textContent = 'You appear to be offline. Connect to the internet to continue with Google.';
+    return;
+  }
+
+  setGoogleLoading(true);
+  try {
+    const cfg = await api('/api/auth/google/config');
+    if (!cfg.configured || !cfg.web_client_id) {
+      throw new Error(
+        'Google OAuth is not configured on this server yet (set DUET_GOOGLE_CLIENT_ID). Use Email/Password or Guest login, or configure Google Cloud OAuth.'
+      );
+    }
+
+    // 1. Native Android Credential Manager flow
+    if (window.Mobile?.hasNativeGoogleSignIn?.()) {
+      const nonce = generateOAuthNonce();
+      window.__duetOnGoogleAuthResult = async (res) => {
+        try {
+          if (!res || res.cancelled) {
+            $('authErr').textContent = 'Google sign-in was cancelled.';
+            return;
+          }
+          if (!res.ok || !res.id_token) {
+            $('authErr').textContent = res.error || 'Google authentication failed.';
+            return;
+          }
+          const session = await api('/api/auth/google', {
+            method: 'POST',
+            json: { id_token: res.id_token, nonce },
+          });
+          await finishAuthSession(session);
+        } catch (err) {
+          $('authErr').textContent = err.message;
+        } finally {
+          setGoogleLoading(false);
+        }
+      };
+      window.Mobile.startGoogleSignIn(cfg.web_client_id, nonce);
+      return;
+    }
+
+    // 2. Browser OAuth 2.0 Authorization Code + PKCE flow
+    if (cfg.pkce_redirect_enabled) {
+      const startUrl = `${state.serverUrl}/api/auth/google/start?origin=${encodeURIComponent(location.origin)}`;
+      const popup = window.open(startUrl, 'duetGoogleOAuth', 'width=500,height=640');
+      if (!popup) {
+        location.href = startUrl;
+        return;
+      }
+      await new Promise((resolve) => {
+        let settled = false;
+        const cleanup = () => {
+          window.removeEventListener('message', onMsg);
+          clearInterval(timer);
+        };
+        const onMsg = async (ev) => {
+          if (ev.data?.type !== 'duet_google_oauth' || settled) return;
+          settled = true;
+          cleanup();
+          const p = ev.data.payload || {};
+          if (p.ok && p.token) {
+            await finishAuthSession(p);
+          } else if (p.cancelled) {
+            $('authErr').textContent = 'Google sign-in was cancelled.';
+          } else {
+            $('authErr').textContent = p.error || 'Google sign-in failed.';
+          }
+          resolve();
+        };
+        window.addEventListener('message', onMsg);
+        const timer = setInterval(() => {
+          if (popup.closed && !settled) {
+            settled = true;
+            cleanup();
+            $('authErr').textContent = 'Google sign-in was cancelled.';
+            resolve();
+          }
+        }, 400);
+      });
+      setGoogleLoading(false);
+      return;
+    }
+
+    // 3. Fallback: Google Identity Services (Web Client ID without client_secret)
+    await loadGoogleGisScript();
+    const nonce = generateOAuthNonce();
+    await new Promise((resolve) => {
+      let handled = false;
+      window.google.accounts.id.initialize({
+        client_id: cfg.web_client_id,
+        nonce,
+        callback: async (resp) => {
+          if (handled) return;
+          handled = true;
+          try {
+            const session = await api('/api/auth/google', {
+              method: 'POST',
+              json: { id_token: resp.credential, nonce },
+            });
+            await finishAuthSession(session);
+          } catch (err) {
+            $('authErr').textContent = err.message;
+          } finally {
+            resolve();
+          }
+        },
+      });
+      window.google.accounts.id.prompt((notif) => {
+        if ((notif.isNotDisplayed() || notif.isSkippedMoment() || notif.isDismissedMoment()) && !handled) {
+          handled = true;
+          $('authErr').textContent =
+            'Google One Tap was dismissed or unavailable here. Enable DUET_GOOGLE_CLIENT_SECRET for standard OAuth popup sign-in.';
+          resolve();
+        }
+      });
+    });
+    setGoogleLoading(false);
+  } catch (err) {
+    $('authErr').textContent = err.message || 'Unable to connect to Google authentication.';
+    setGoogleLoading(false);
+  }
+};
 
 $('authForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -261,28 +429,43 @@ $('authForm').onsubmit = async (e) => {
         json: { display_name: $('authName').value || 'Guest' },
       });
     }
-    state.token = res.token;
-    state.user = res.user;
-    localStorage.setItem('duet_token', state.token);
-    localStorage.setItem('duet_user', JSON.stringify(state.user));
-    show('authScreen', false);
-    await bootstrapWorkspace();
+    await finishAuthSession(res);
   } catch (err) {
     $('authErr').textContent = err.message;
   }
 };
+
+function applyAvatarElement(el, user, initial, color) {
+  el.style.background = color;
+  el.replaceChildren();
+  const url = user?.avatar_url;
+  if (typeof url === 'string' && url.startsWith('https://')) {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = user.display_name || '';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => {
+      el.replaceChildren();
+      el.textContent = initial;
+    };
+    el.appendChild(img);
+  } else {
+    el.textContent = initial;
+  }
+}
 
 function updateProfileUI() {
   const u = state.user || { display_name: 'Guest', email: '', personal_meeting_id: '--- --- ----', status: 'available' };
   const initial = (u.display_name || 'D')[0].toUpperCase();
   const color = u.avatar_color || '#81efcc';
   for (const el of [$('railAvatar'), $('homeAvatar')]) {
-    el.textContent = initial;
-    el.style.background = color;
+    applyAvatarElement(el, u, initial, color);
   }
   $('railName').textContent = u.display_name || 'Guest';
   $('homeUserName').textContent = u.display_name || 'Guest';
-  $('homeUserEmail').textContent = u.email || 'Guest session';
+  const providerTag =
+    u.auth_provider === 'google' ? ' · Google' : u.auth_provider === 'linked' ? ' · Google Linked' : '';
+  $('homeUserEmail').textContent = (u.email || 'Guest session') + providerTag;
   $('homePmiNumber').textContent = u.personal_meeting_id || '--- --- ----';
   $('homeStatusSelect').value = u.status || 'available';
   $('railStatusDot').className = 'status-dot ' + (u.status || 'available');
@@ -1229,12 +1412,18 @@ $('setSaveBtn').onclick = async () => {
   toast('Settings saved');
 };
 
-$('setSignOutBtn').onclick = () => {
+$('setSignOutBtn').onclick = async () => {
+  if (state.token) {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+  }
+  try { window.Mobile?.signOutGoogle?.(); } catch {}
   localStorage.removeItem('duet_token');
   localStorage.removeItem('duet_user');
   state.token = '';
   state.user = null;
   if (state.globalWs) state.globalWs.close();
+  $('authErr').textContent = '';
+  setGoogleLoading(false);
   show('authScreen', true);
 };
 

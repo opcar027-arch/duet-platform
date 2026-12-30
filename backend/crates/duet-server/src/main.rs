@@ -1,6 +1,7 @@
 mod auth;
 mod config;
 mod db;
+mod google_oauth;
 mod routes;
 mod sfu;
 mod ws;
@@ -18,6 +19,7 @@ use tower_http::services::ServeDir;
 use config::AppConfig;
 use db::Database;
 use duet_blood_ffi::{BloodRateLimiter, RateDecision};
+use google_oauth::GoogleOAuthService;
 use sfu::SfuEngine;
 use ws::SignalingHub;
 
@@ -28,6 +30,7 @@ pub struct AppState {
     pub sfu: Arc<SfuEngine>,
     pub hub: Arc<SignalingHub>,
     pub rate_limiter: Arc<BloodRateLimiter>,
+    pub google_oauth: Arc<GoogleOAuthService>,
     pub started_at: Instant,
 }
 
@@ -58,6 +61,7 @@ async fn main() {
         BloodRateLimiter::new(120, 240, 10_000)
             .expect("failed to initialize Blood GCRA rate limiter"),
     );
+    let google_oauth = Arc::new(GoogleOAuthService::new());
 
     let state = AppState {
         config: config.clone(),
@@ -65,6 +69,7 @@ async fn main() {
         sfu,
         hub,
         rate_limiter,
+        google_oauth,
         started_at: Instant::now(),
     };
 
@@ -78,6 +83,11 @@ async fn main() {
         .route("/api/auth/register", post(routes::register))
         .route("/api/auth/login", post(routes::login))
         .route("/api/auth/guest", post(routes::guest_session))
+        .route("/api/auth/logout", post(routes::logout))
+        .route("/api/auth/google/config", get(routes::google_config))
+        .route("/api/auth/google", post(routes::google_auth))
+        .route("/api/auth/google/start", get(routes::google_oauth_start))
+        .route("/api/auth/google/callback", get(routes::google_oauth_callback))
         .route("/api/profile", get(routes::get_profile))
         .route("/api/profile", patch(routes::update_profile))
         .route("/api/users/search", get(routes::search_users))
